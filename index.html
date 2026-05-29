@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cawex Safety V2 - TST e Nuvem</title>
+    <!-- Google Fonts & FontAwesome -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Urbanist:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <!-- Bibliotecas de Gráficos e PDF via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <!-- Scripts do Firebase (SDK de Compatibilidade v8) -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+    <style>
+        :root {
+            --bg-primary: #0f172a;
+            --bg-secondary: #1e293b;
+            --accent: #0ea5e9;
+            --accent-hover: #0284c7;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border-color: #334155;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
+        body { background-color: var(--bg-primary); color: var(--text-main); min-height: 100vh; overflow-x: hidden; }
+
+        /* TELA DE LOGIN (OVERLAY COMPLETO) - ESTILO ANTIGO INTEGRADO NO NOVO DESIGN */
+        #login-screen {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background-color: var(--bg-primary); z-index: 100;
+            display: flex; align-items: center; justify-content: center;
+            padding: 20px;
+        }
+        .login-container {
+            background: var(--bg-secondary); border: 1px solid var(--border-color);
+            padding: 40px; border-radius: 16px; width: 100%; max-width: 420px;
+            box-shadow: 0 10px 25px -5px rgba(0,0,0,0.3);
+            animation: fadeIn 0.4s ease-in-out;
+        }
+        .login-logo { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; margin-bottom: 30px; }
+        .login-logo h2 { font-family: 'Urbanist', sans-serif; font-size: 32px; font-weight: 800; color: white;}
+        .login-logo h2 span { color: var(--accent); }
+        .login-logo p { color: var(--text-muted); font-size: 14px; }
+
+        /* MENSAGENS DE ALERTA */
+        .alert { padding: 12px; border-radius: 8px; margin-bottom: 16px; display: none; font-size: 14px; font-weight: 500; }
+        .alert.success { background: rgba(16, 185, 129, 0.15); color: #34d399; display: block; border: 1px solid rgba(16, 185, 129, 0.3); }
+        .alert.error { background: rgba(239, 68, 68, 0.15); color: #f87171; display: block; border: 1px solid rgba(239, 68, 68, 0.3); }
+        .alert.warning { background: rgba(245, 158, 11, 0.15); color: #fbbf24; display: block; border: 1px solid rgba(245, 158, 11, 0.3); }
+
+        /* LAYOUT PRINCIPAL DO APP */
+        #app-layout { display: none; min-height: 100vh; }
+
+        /* SIDEBAR */
+        .sidebar { width: 260px; background-color: var(--bg-secondary); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; padding: 20px; position: fixed; height: 100vh; z-index: 10; transition: 0.3s; }
+        .logo-area { display: flex; align-items: center; gap: 12px; margin-bottom: 35px; padding: 0 10px; }
+        .logo-area h2 { font-family: 'Urbanist', sans-serif; font-size: 22px; font-weight: 800; color: var(--text-main); }
+        .logo-area span { color: var(--accent); }
+
+        .nav-links { list-style: none; display: flex; flex-direction: column; gap: 6px; flex-grow: 1; }
+        .nav-item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 8px; color: var(--text-muted); text-decoration: none; font-weight: 500; cursor: pointer; transition: all 0.2s ease; }
+        .nav-item:hover, .nav-item.active { background-color: rgba(14, 165, 233, 0.15); color: var(--text-main); }
+        .nav-item.active { border-left: 4px solid var(--accent); padding-left: 12px; }
+        .nav-item.tst-only { display: none; }
+
+        .user-profile-box { background: rgba(255,255,255,0.03); border: 1px solid var(--border-color); padding: 15px; border-radius: 12px; margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+        .user-name { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: white;}
+        .btn-logout { background: rgba(239, 68, 68, 0.1); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.2); padding: 6px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; width: 100%; transition: all 0.2s; }
+        .btn-logout:hover { background: var(--danger); color: white; }
+
+        /* MAIN CONTENT AREA */
+        .main-content { margin-left: 260px; flex-grow: 1; padding: 40px; width: calc(100% - 260px); }
+        
+        /* TOP BAR */
+        .top-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; border-bottom: 1px solid var(--border-color); padding-bottom: 20px; }
+        .top-header h1 { font-family: 'Urbanist', sans-serif; font-size: 28px; font-weight: 700; }
+        
+        .nav-right { display: flex; align-items: center; gap: 20px; }
+        .bell-container { position: relative; cursor: pointer; font-size: 22px; display: none; color: var(--text-muted); transition: 0.2s; }
+        .bell-container:hover { color: white; }
+        .bell-badge { position: absolute; top: -5px; right: -8px; background: var(--danger); color: white; border-radius: 50%; padding: 2px 6px; font-size: 11px; font-weight: bold; display: none; border: 2px solid var(--bg-primary); }
+        .bell-badge.active { display: block; }
+
+        /* KPI GRID */
+        .kpi-container { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; margin-bottom: 40px; }
+        .kpi-card { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 24px; display: flex; align-items: center; justify-content: space-between; }
+        .kpi-info h3 { font-size: 14px; color: var(--text-muted); font-weight: 500; margin-bottom: 8px; text-transform: uppercase; }
+        .kpi-info p { font-size: 32px; font-weight: 700; }
+        .kpi-icon { width: 50px; height: 50px; border-radius: 10px; background: rgba(14, 165, 233, 0.1); display: flex; align-items: center; justify-content: center; font-size: 22px; color: var(--accent); }
+
+        .charts-container { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; margin-bottom: 40px; }
+        .chart-box { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 24px; min-height: 350px; }
+        .chart-box h3 { font-size: 18px; margin-bottom: 20px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; }
+
+        /* TABELAS */
+        .table-wrapper { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; overflow: hidden; margin-bottom: 30px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+        .table-header-actions { padding: 20px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; }
+        .table-header-actions h3 { font-size: 18px; font-weight: 600; }
+        
+        table { width: 100%; border-collapse: collapse; text-align: left; }
+        th { background: rgba(0,0,0,0.2); padding: 16px 20px; color: var(--text-muted); font-size: 13px; font-weight: 600; text-transform: uppercase; border-bottom: 1px solid var(--border-color); }
+        td { padding: 16px 20px; border-bottom: 1px solid var(--border-color); font-size: 14px; color: #cbd5e1; }
+
+        /* FORMULÁRIOS / GRID */
+        .form-section { background: var(--bg-secondary); border: 1px solid var(--border-color); padding: 24px; border-radius: 12px; margin-bottom: 30px; }
+        .form-section h3 { font-size: 18px; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; font-weight: 600; border-bottom: 2px solid var(--border-color); padding-bottom: 10px;}
+        .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin-bottom: 20px; }
+        .form-group { display: flex; flex-direction: column; gap: 8px; }
+        .form-group.full-width { grid-column: span 2; }
+        .form-group label { font-size: 14px; font-weight: 500; color: var(--text-muted); }
+        .form-control { background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; color: white; font-size: 14px; outline: none; transition: 0.2s;}
+        .form-control:focus { border-color: var(--accent); }
+
+        /* BOTÕES */
+        .btn { padding: 10px 20px; border-radius: 8px; font-weight: 600; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: none; transition: all 0.2s; }
+        .btn-primary { background: var(--accent); color: white; width: 100%; }
+        .btn-primary:hover { background: var(--accent-hover); }
+        .btn-secondary { background: rgba(255,255,255,0.05); color: var(--text-main); border: 1px solid var(--border-color); width: auto;}
+        .btn-danger { background: var(--danger); color: white; width: 100%;}
+        .btn-danger:hover { background: #dc2626; }
+        .btn-action-delete { background: rgba(239, 68, 68, 0.1); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.3); padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; transition: 0.2s;}
+        .btn-action-delete:hover { background: var(--danger); color: white; }
+        
+        .badge-epi { background: #1e293b; padding: 15px; border-radius: 8px; border: 1px solid var(--border-color); line-height: 1.6; color: #cbd5e1; font-size: 14px;}
+
+        /* APP PANELS */
+        .app-panel { display: none; animation: fadeIn 0.3s ease-in-out; }
+        .app-panel.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+    <!-- ================= 1. TELA DE LOGIN ORIGINAL (COM NOVO DESIGN) ================= -->
+    <div id="login-screen">
+        <div class="login-container">
+            <div class="login-logo">
+                <h2>Cawex<span>Safety</span></h2>
+                <p>Sistema Operando em Nuvem</p>
+            </div>
+            
+            <div id="login-msg"></div>
+
+            <div class="form-group" style="margin-bottom: 16px;">
+                <label>Perfil de Acesso</label>
+                <select id="login-role" class="form-control">
+                    <option value="tst">Técnico de Segurança (TST)</option>
+                    <option value="funcionario">Funcionário</option>
+                </select>
+            </div>
+            <div class="form-group" style="margin-bottom: 16px;">
+                <label>Usuário</label>
+                <input type="text" id="login-user" class="form-control" placeholder="Digite seu usuário">
+            </div>
+            <div class="form-group" style="margin-bottom: 24px;">
+                <label>Senha</label>
+                <input type="password" id="login-pass" class="form-control" placeholder="Digite sua senha">
+            </div>
+            <button class="btn btn-primary" onclick="fazerLogin()">Entrar no Sistema</button>
+        </div>
+    </div>
+
+
+    <!-- ================= 2. ESTRUTURA PRINCIPAL DO APLICATIVO ================= -->
+    <div id="app-layout">
+        
+        <!-- SIDEBAR ESQUERDA -->
+        <div class="sidebar" id="sidebar">
+            <div class="logo-area">
+                <h2>Cawex<span>Safety</span></h2>
+            </div>
+            
+            <ul class="nav-links">
+                <li class="nav-item active" onclick="switchTab('dashboard')"><i class="fa-solid fa-house"></i> Início (Empresa)</li>
+                <li class="nav-item tst-only" onclick="switchTab('registrar')"><i class="fa-solid fa-user-plus"></i> Registrar Novo Funcionário</li>
+                <li class="nav-item tst-only" onclick="switchTab('funcionarios')"><i class="fa-solid fa-users"></i> Gerenciar Funcionários</li>
+                <li class="nav-item" onclick="switchTab('denuncias')"><i class="fa-solid fa-triangle-exclamation"></i> Ocorrências / Denúncias</li>
+                <li class="nav-item" onclick="switchTab('epis')"><i class="fa-solid fa-helmet-safety"></i> Setores e EPIs</li>
+                <li class="nav-item tst-only" onclick="switchTab('graficos')"><i class="fa-solid fa-chart-pie"></i> Painel de Gráficos (TST)</li>
+            </ul>
+
+            <div class="user-profile-box">
+                <span style="font-size: 11px; color: var(--text-muted);">Logado como:</span>
+                <div class="user-name" id="user-name-display">Carregando...</div>
+                <button class="btn-logout" onclick="fazerLogout()"><i class="fa-solid fa-right-from-bracket"></i> Sair do Sistema</button>
+            </div>
+        </div>
+
+        <!-- ÁREA DE CONTEÚDO DIREITA -->
+        <div class="main-content">
+            
+            <!-- TOP BAR -->
+            <div class="top-header">
+                <div>
+                    <h1 id="panel-title">Bem-vindo à Cawex</h1>
+                </div>
+                <div class="nav-right">
+                    <div class="bell-container" id="bell-container" onclick="clicarSino()" title="Notificações">
+                        <i class="fa-solid fa-bell"></i>
+                        <span class="bell-badge" id="bell-badge">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= TAB 1: INÍCIO (DASHBOARD ANTIGO / BOAS VINDAS) ================= -->
+            <div id="panel-dashboard" class="app-panel active">
+                <div class="form-section">
+                    <h3><i class="fa-solid fa-building" style="color: var(--accent);"></i> Sobre o Sistema</h3>
+                    <p style="line-height: 1.6; color: #cbd5e1;">Somos uma empresa líder na fabricação e transformação de vidro. Nosso compromisso não é apenas com a qualidade excepcional dos nossos produtos, mas principalmente com a <strong>segurança e integridade física de todos os nossos colaboradores</strong>.</p>
+                    <br>
+                    <p style="line-height: 1.6; color: var(--text-muted);"><em>Utilize o menu lateral para navegar nas ferramentas. Os dados agora estão sincronizados na nuvem do Firebase!</em></p>
+                </div>
+
+                <!-- KPIs visíveis na Home (Opcional, mas mantém a estética do layout novo) -->
+                <div class="kpi-container tst-only">
+                    <div class="kpi-card">
+                        <div class="kpi-info"><h3>Total Funcionários</h3><p id="kpi-total-func">0</p></div>
+                        <div class="kpi-icon"><i class="fa-solid fa-users"></i></div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-info"><h3>Ocorrências Ativas</h3><p id="kpi-total-ocorrencias" style="color:var(--warning)">0</p></div>
+                        <div class="kpi-icon" style="color:var(--warning); background:rgba(245,158,11,0.1);"><i class="fa-solid fa-bell"></i></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= TAB 2: REGISTRAR FUNCIONÁRIO (SÓ TST) ================= -->
+            <div id="panel-registrar" class="app-panel">
+                <div class="form-section">
+                    <h3><i class="fa-solid fa-user-plus" style="color: var(--accent);"></i> Registrar Novo Funcionário</h3>
+                    <div id="reg-msg"></div>
+                    
+                    <div class="form-grid">
+                        <div class="form-group full-width">
+                            <label>Nome Completo</label>
+                            <input type="text" id="reg-nome" class="form-control" placeholder="Ex: João da Silva">
+                        </div>
+                        <div class="form-group">
+                            <label>CPF</label>
+                            <input type="text" id="reg-cpf" class="form-control" placeholder="000.000.000-00">
+                        </div>
+                        <div class="form-group">
+                            <label>Setor Inicial</label>
+                            <select id="reg-setor" class="form-control">
+                                <option value="Produção / Industrial">Produção / Industrial</option>
+                                <option value="Engenharia e Desenvolvimento">Engenharia e Desenvolvimento</option>
+                                <option value="Qualidade">Qualidade</option>
+                                <option value="Estoque e Almoxarifado">Estoque e Almoxarifado</option>
+                                <option value="Logística e Transporte">Logística e Transporte</option>
+                                <option value="Comercial / Atendimento / RH">Escritório (Comercial, RH, Financeiro)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Usuário de Acesso (Login)</label>
+                            <input type="text" id="reg-user" class="form-control" placeholder="Ex: joao.silva">
+                        </div>
+                        <div class="form-group">
+                            <label>Senha Provisória</label>
+                            <input type="password" id="reg-pass" class="form-control" placeholder="••••••••">
+                        </div>
+                    </div>
+                    <button class="btn btn-primary" onclick="salvarFuncionario()"><i class="fa-solid fa-cloud-arrow-up"></i> Salvar Funcionário na Nuvem</button>
+                </div>
+            </div>
+
+            <!-- ================= TAB 3: GERENCIAR FUNCIONÁRIOS (SÓ TST) ================= -->
+            <div id="panel-funcionarios" class="app-panel">
+                <div class="table-wrapper">
+                    <div class="table-header-actions">
+                        <h3>Gestão de Quadro de Funcionários</h3>
+                    </div>
+                    <table id="tabela-funcionarios">
+                        <thead>
+                            <tr>
+                                <th>Nome do Colaborador</th>
+                                <th>CPF</th>
+                                <th>Setor Atual</th>
+                                <th>Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <!-- Preenchido via Firebase -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ================= TAB 4: DENÚNCIAS / OCORRÊNCIAS ================= -->
+            <div id="panel-denuncias" class="app-panel">
+                
+                <!-- Área de Criar Denúncia (Visível só para TST) -->
+                <div class="form-section tst-only" id="area-criar-denuncia">
+                    <h3 style="color: var(--danger); border-bottom-color: var(--danger);"><i class="fa-solid fa-bullhorn"></i> Registrar Ocorrência / Denúncia de EPI</h3>
+                    <div id="den-msg"></div>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Selecione o Funcionário</label>
+                            <select id="den-funcionario" class="form-control"></select>
+                        </div>
+                        <div class="form-group full-width">
+                            <label>Descrição da Ocorrência</label>
+                            <input type="text" id="den-desc" class="form-control" placeholder="Ex: Colaborador flagrado sem óculos de proteção.">
+                        </div>
+                    </div>
+                    <button class="btn btn-danger" onclick="salvarDenuncia()"><i class="fa-solid fa-triangle-exclamation"></i> Registrar Ocorrência</button>
+                </div>
+
+                <!-- Histórico de Denúncias -->
+                <div class="table-wrapper">
+                    <div class="table-header-actions">
+                        <h3>Histórico de Ocorrências</h3>
+                        <button class="btn btn-secondary btn-sm tst-only" onclick="exportarParaPDF('panel-denuncias', 'Relatorio_Ocorrencias_Cawex')"><i class="fa-solid fa-file-pdf"></i> Exportar PDF</button>
+                    </div>
+                    <table id="tabela-denuncias">
+                        <thead>
+                            <tr>
+                                <th>Data</th>
+                                <th>Funcionário</th>
+                                <th>Ocorrência</th>
+                                <th class="tst-only" id="coluna-acao-denuncia">Ação</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <!-- Preenchido via Firebase -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ================= TAB 5: SETORES E EPIs ================= -->
+            <div id="panel-epis" class="app-panel">
+                <div class="form-section">
+                    <h3><i class="fa-solid fa-clipboard-list" style="color: var(--accent);"></i> Obrigatoriedade de EPIs por Setor</h3>
+                    <div class="form-group" style="max-width: 400px; margin-bottom: 20px;">
+                        <label>Consultar Setor:</label>
+                        <select id="consulta-setor" class="form-control" onchange="mostrarEPIs()">
+                            <option value="Produção / Industrial">Produção / Industrial</option>
+                            <option value="Engenharia e Desenvolvimento">Engenharia e Desenvolvimento</option>
+                            <option value="Qualidade">Qualidade</option>
+                            <option value="Estoque e Almoxarifado">Estoque e Almoxarifado</option>
+                            <option value="Logística e Transporte">Logística e Transporte</option>
+                            <option value="Comercial / Atendimento / RH">Escritório (Comercial, RH, Financeiro)</option>
+                        </select>
+                    </div>
+                    
+                    <div id="lista-epis" class="badge-epi">
+                        <!-- Preenchido via JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= TAB 6: GRÁFICOS (MANTIDOS DO LAYOUT NOVO - EXTRA PARA O TST) ================= -->
+            <div id="panel-graficos" class="app-panel">
+                 <div class="charts-container" style="grid-template-columns: 1fr;">
+                    <div class="chart-box">
+                        <h3>Distribuição de Funcionários por Setor</h3>
+                        <canvas id="chartSetores" style="max-height: 400px;"></canvas>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ================= NÚCLEO DE LÓGICA (SEU CÓDIGO ORIGINAL ADAPTADO) ================= -->
+    <script>
+        // =========================================================
+        // CONFIGURAÇÃO DO FIREBASE (Suas chaves originais)
+        // =========================================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyDSmQ7wTjQlDXDDgyt5d_hJRa339zZuzgc",
+            authDomain: "cawex-9ae2c.firebaseapp.com",
+            projectId: "cawex-9ae2c",
+            storageBucket: "cawex-9ae2c.firebasestorage.app",
+            messagingSenderId: "9505597281",
+            appId: "1:9505597281:web:85b81492c8093aa2890728"
+        };
+        // =========================================================
+
+        // Inicializa o Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        const episPorSetor = {
+            "Produção / Industrial": "Óculos de proteção, Luvas anticorte (Kevlar), Mangote de raspa, Bota de segurança com biqueira, Protetor auricular, Avental anticorte.",
+            "Engenharia e Desenvolvimento": "Óculos de proteção (ao visitar a fábrica), Calçado fechado, Bota de segurança.",
+            "Qualidade": "Óculos de proteção, Luvas anticorte, Bota de segurança, Protetor auricular.",
+            "Estoque e Almoxarifado": "Capacete de segurança, Luvas de vaqueta/raspa, Bota de segurança, Óculos de proteção.",
+            "Logística e Transporte": "Capacete de segurança, Luvas tátil/pigmentada, Bota de segurança, Colete refletivo.",
+            "Comercial / Atendimento / RH": "Itens de ergonomia. EPI de fábrica obrigatório apenas em visita à área produtiva."
+        };
+
+        let usuarioLogado = null;
+        let graficoChart = null; // Para atualizar o gráfico depois
+
+        // --- NAVEGAÇÃO BÁSICA ---
+        function switchTab(tabId) {
+            document.querySelectorAll('.app-panel').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+            
+            document.getElementById('panel-' + tabId).classList.add('active');
+            event.currentTarget.classList.add('active');
+            
+            const titulos = {
+                dashboard: "Início (Empresa)",
+                registrar: "Registrar Novo Funcionário",
+                funcionarios: "Gestão de Quadro de Funcionários",
+                denuncias: "Ocorrências e Denúncias",
+                epis: "Obrigatoriedade de EPIs por Setor",
+                graficos: "Painel Analítico de Gráficos"
+            };
+            document.getElementById('panel-title').innerText = titulos[tabId];
+
+            if(tabId === 'funcionarios') listarFuncionarios();
+            if(tabId === 'denuncias') carregarDenuncias();
+            if(tabId === 'epis') mostrarEPIs();
+            if(tabId === 'graficos') atualizarGraficoSetores();
+        }
+
+        function mostrarEPIs() {
+            const setor = document.getElementById('consulta-setor').value;
+            document.getElementById('lista-epis').innerHTML = `<strong style="color: white;">EPIs obrigatórios para ${setor}:</strong><br><br><i class="fa-solid fa-check" style="color: var(--success);"></i> ${episPorSetor[setor]}`;
+        }
+
+        function fazerLogout() {
+            usuarioLogado = null;
+            window.location.reload(); 
+        }
+
+        // --- SISTEMA DE LOGIN ORIGINAL (SEM FIREBASE AUTH, COM BUSCA NO FIRESTORE) ---
+        async function fazerLogin() {
+            const role = document.getElementById('login-role').value;
+            const user = document.getElementById('login-user').value;
+            const pass = document.getElementById('login-pass').value;
+            const msg = document.getElementById('login-msg');
+
+            msg.innerHTML = '<div class="alert warning"><i class="fa-solid fa-spinner fa-spin"></i> Conectando ao banco de dados... aguarde.</div>';
+
+            try {
+                // TST Padrão (Seu Admin)
+                if(user === 'tst_cawex' && pass === 'admin123' && role === 'tst') {
+                    usuarioLogado = { nome: 'Técnico Admin', role: 'tst', setor: 'TST' };
+                } else {
+                    // Procura o funcionário no Firebase Cloud Firestore
+                    const snapshot = await db.collection('funcionarios')
+                        .where('user', '==', user)
+                        .where('pass', '==', pass)
+                        .where('role', '==', role).get();
+
+                    if(snapshot.empty) {
+                        msg.innerHTML = '<div class="alert error"><i class="fa-solid fa-circle-xmark"></i> Acesso negado. Usuário ou senha incorretos.</div>';
+                        return;
+                    }
+                    usuarioLogado = snapshot.docs[0].data();
+                    usuarioLogado.id = snapshot.docs[0].id;
+                }
+
+                // Troca de Tela
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('app-layout').style.display = 'flex';
+                document.getElementById('user-name-display').innerText = usuarioLogado.nome;
+                
+                configurarPermissoes();
+                // Simula clique na Home
+                document.querySelector('.nav-item').click();
+
+                // Dispara contagens assíncronas para a Dashboard
+                if(usuarioLogado.role === 'tst') {
+                    db.collection('funcionarios').get().then(snap => document.getElementById('kpi-total-func').innerText = snap.size);
+                    db.collection('denuncias').get().then(snap => document.getElementById('kpi-total-ocorrencias').innerText = snap.size);
+                    inicializarGraficoVazio();
+                }
+
+            } catch (error) {
+                console.error("Erro:", error);
+                msg.innerHTML = '<div class="alert error"><i class="fa-solid fa-triangle-exclamation"></i> Erro de conexão com o Firebase.</div>';
+            }
+        }
+
+        function configurarPermissoes() {
+            const itensTst = document.querySelectorAll('.tst-only');
+            if(usuarioLogado.role === 'tst') {
+                itensTst.forEach(el => el.style.display = 'flex'); // flex para os botões do menu ficarem alinhados
+                document.getElementById('area-criar-denuncia').style.display = 'block';
+                document.getElementById('coluna-acao-denuncia').style.display = 'table-cell';
+                atualizarSelectFuncionarios();
+            } else {
+                itensTst.forEach(el => el.style.display = 'none');
+                document.getElementById('area-criar-denuncia').style.display = 'none';
+                document.getElementById('coluna-acao-denuncia').style.display = 'none';
+                
+                // Trava o setor para funcionários normais
+                const selectSetor = document.getElementById('consulta-setor');
+                if(usuarioLogado.setor) {
+                    let setorLower = usuarioLogado.setor.toLowerCase();
+                    let valorMapeado = "";
+                    
+                    if(setorLower.includes("produção") || setorLower.includes("producao")) {
+                        valorMapeado = "Produção / Industrial";
+                    } else if(setorLower.includes("engenharia") || setorLower.includes("desenvolvimento")) {
+                        valorMapeado = "Engenharia e Desenvolvimento";
+                    } else if(setorLower.includes("qualidade")) {
+                        valorMapeado = "Qualidade";
+                    } else if(setorLower.includes("estoque") || setorLower.includes("almoxarifado")) {
+                        valorMapeado = "Estoque e Almoxarifado";
+                    } else if(setorLower.includes("logística") || setorLower.includes("logistica") || setorLower.includes("transporte")) {
+                        valorMapeado = "Logística e Transporte";
+                    } else if(setorLower.includes("comercial") || setorLower.includes("escritório") || setorLower.includes("escritorio") || setorLower.includes("rh")) {
+                        valorMapeado = "Comercial / Atendimento / RH";
+                    } else {
+                        valorMapeado = usuarioLogado.setor;
+                    }
+
+                    let optionExists = Array.from(selectSetor.options).some(opt => opt.value === valorMapeado);
+                    if(optionExists) {
+                        selectSetor.value = valorMapeado;
+                    }
+                }
+                selectSetor.disabled = true;
+            }
+            carregarDenuncias();
+            mostrarEPIs();
+        }
+
+        // --- FUNCIONÁRIOS (SALVAR/LISTAR NA NUVEM) ---
+        async function salvarFuncionario() {
+            const msg = document.getElementById('reg-msg');
+            const nome = document.getElementById('reg-nome').value;
+            const cpf = document.getElementById('reg-cpf').value;
+            const user = document.getElementById('reg-user').value;
+            const pass = document.getElementById('reg-pass').value;
+
+            if(!nome || !cpf || !user || !pass) {
+                msg.innerHTML = '<div class="alert error"><i class="fa-solid fa-circle-exclamation"></i> Preencha todos os campos!</div>';
+                return;
+            }
+
+            msg.innerHTML = '<div class="alert warning"><i class="fa-solid fa-spinner fa-spin"></i> Salvando na nuvem...</div>';
+
+            const novoFuncionario = {
+                nome: nome,
+                cpf: cpf,
+                setor: document.getElementById('reg-setor').value,
+                user: user,
+                pass: pass,
+                role: 'funcionario',
+                dataRegistro: new Date().toLocaleDateString('pt-BR')
+            };
+
+            await db.collection('funcionarios').add(novoFuncionario);
+            
+            msg.innerHTML = '<div class="alert success"><i class="fa-solid fa-circle-check"></i> Funcionário salvo na nuvem com sucesso!</div>';
+            document.getElementById('reg-nome').value = ''; document.getElementById('reg-cpf').value = '';
+            document.getElementById('reg-user').value = ''; document.getElementById('reg-pass').value = '';
+            
+            atualizarSelectFuncionarios();
+            
+            // Atualiza KPI
+            const el = document.getElementById('kpi-total-func');
+            el.innerText = parseInt(el.innerText) + 1;
+        }
+
+        async function listarFuncionarios() {
+            const tbody = document.querySelector('#tabela-funcionarios tbody');
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;"><i class="fa-solid fa-spinner fa-spin"></i> Carregando da nuvem...</td></tr>';
+            
+            const snapshot = await db.collection('funcionarios').get();
+            tbody.innerHTML = '';
+            
+            if(snapshot.empty) {
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color: var(--text-muted);">Nenhum funcionário cadastrado.</td></tr>';
+                return;
+            }
+
+            snapshot.forEach(doc => {
+                const u = doc.data();
+                tbody.innerHTML += `<tr>
+                    <td><strong>${u.nome}</strong></td>
+                    <td>${u.cpf}</td>
+                    <td>${u.setor}</td>
+                    <td><button class="btn-action-delete" onclick="desligarFuncionario('${doc.id}')"><i class="fa-solid fa-trash"></i> Excluir</button></td>
+                </tr>`;
+            });
+        }
+
+        async function desligarFuncionario(docId) {
+            if(confirm("Deseja realmente apagar este funcionário do banco de dados na nuvem?")) {
+                await db.collection('funcionarios').doc(docId).delete();
+                listarFuncionarios();
+                atualizarSelectFuncionarios();
+                
+                // Atualiza KPI
+                const el = document.getElementById('kpi-total-func');
+                el.innerText = Math.max(0, parseInt(el.innerText) - 1);
+            }
+        }
+
+        async function atualizarSelectFuncionarios() {
+            const select = document.getElementById('den-funcionario');
+            select.innerHTML = '';
+            const snapshot = await db.collection('funcionarios').get();
+            snapshot.forEach(doc => {
+                let opt = document.createElement('option');
+                opt.value = doc.data().nome;
+                opt.textContent = doc.data().nome;
+                select.appendChild(opt);
+            });
+        }
+
+        // --- DENÚNCIAS (SALVAR/LISTAR NA NUVEM) ---
+        async function salvarDenuncia() {
+            const desc = document.getElementById('den-desc').value;
+            const msg = document.getElementById('den-msg');
+            
+            if(!desc) {
+                msg.innerHTML = '<div class="alert error"><i class="fa-solid fa-circle-exclamation"></i> Descreva a ocorrência!</div>';
+                return;
+            }
+
+            const novaDenuncia = {
+                data: new Date().toLocaleDateString('pt-BR'),
+                funcionario: document.getElementById('den-funcionario').value,
+                desc: desc,
+                lida: false
+            };
+            
+            await db.collection('denuncias').add(novaDenuncia);
+            msg.innerHTML = '<div class="alert success"><i class="fa-solid fa-circle-check"></i> Ocorrência salva e enviada para o funcionário!</div>';
+            document.getElementById('den-desc').value = '';
+            carregarDenuncias();
+            
+            // Atualiza KPI
+            const el = document.getElementById('kpi-total-ocorrencias');
+            el.innerText = parseInt(el.innerText) + 1;
+        }
+
+        async function carregarDenuncias() {
+            const tbody = document.querySelector('#tabela-denuncias tbody');
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;"><i class="fa-solid fa-spinner fa-spin"></i> Carregando ocorrências da nuvem...</td></tr>';
+            
+            let query = db.collection('denuncias');
+            if(usuarioLogado.role === 'funcionario') {
+                query = query.where('funcionario', '==', usuarioLogado.nome);
+            }
+            
+            const snapshot = await query.get();
+            tbody.innerHTML = '';
+
+            let naoLidas = 0;
+            
+            if(snapshot.empty) {
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color: var(--text-muted);">Nenhuma ocorrência encontrada.</td></tr>';
+            } else {
+                snapshot.forEach(doc => {
+                    const d = doc.data();
+                    let estilo = (!d.lida && usuarioLogado.role === 'funcionario') ? 'color:var(--warning); font-weight: 700;' : '';
+                    let icon = (!d.lida && usuarioLogado.role === 'funcionario') ? '<i class="fa-solid fa-circle-exclamation" style="margin-right: 5px;"></i>' : '';
+                    
+                    if(!d.lida && usuarioLogado.role === 'funcionario') naoLidas++;
+
+                    let html = `<tr>
+                        <td style="${estilo}">${d.data}</td>
+                        <td style="${estilo}">${d.funcionario}</td>
+                        <td style="${estilo}">${icon}${d.desc}</td>`;
+                    
+                    if(usuarioLogado.role === 'tst') {
+                        html += `<td><button class="btn-action-delete" onclick="removerDenuncia('${doc.id}')"><i class="fa-solid fa-trash"></i> Excluir</button></td>`;
+                    }
+                    html += `</tr>`;
+                    tbody.innerHTML += html;
+                });
+            }
+
+            // Atualiza Sino
+            const badge = document.getElementById('bell-badge');
+            const sino = document.getElementById('bell-container');
+            if(usuarioLogado.role === 'funcionario') {
+                sino.style.display = 'block';
+                if(naoLidas > 0) { badge.innerText = naoLidas; badge.classList.add('active'); }
+                else { badge.classList.remove('active'); }
+            }
+        }
+
+        async function removerDenuncia(docId) {
+            if(confirm("Tem certeza que deseja apagar esta denúncia?")) {
+                await db.collection('denuncias').doc(docId).delete();
+                carregarDenuncias();
+                // Atualiza KPI
+                const el = document.getElementById('kpi-total-ocorrencias');
+                el.innerText = Math.max(0, parseInt(el.innerText) - 1);
+            }
+        }
+
+        async function clicarSino() {
+            // Marca todas as denúncias como lidas para este funcionário
+            const snapshot = await db.collection('denuncias')
+                .where('funcionario', '==', usuarioLogado.nome)
+                .where('lida', '==', false).get();
+            
+            snapshot.forEach(doc => {
+                db.collection('denuncias').doc(doc.id).update({ lida: true });
+            });
+            
+            setTimeout(() => { carregarDenuncias(); document.querySelectorAll('.nav-item')[3].click(); }, 300);
+        }
+
+        // --- EXPORTAÇÃO PARA PDF ---
+        function exportarParaPDF(elementoId, nomeArquivo) {
+            const element = document.getElementById(elementoId);
+            const opt = {
+                margin: 10,
+                filename: nomeArquivo + '.pdf',
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2, backgroundColor: '#1e293b' },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
+            };
+            html2pdf().set(opt).from(element).save();
+        }
+
+        // --- LÓGICA DO GRÁFICO (NOVO) ---
+        function inicializarGraficoVazio() {
+            const ctx = document.getElementById('chartSetores').getContext('2d');
+            graficoChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Produção', 'Engenharia', 'Qualidade', 'Estoque', 'Logística', 'Escritório'],
+                    datasets: [{
+                        label: 'Número de Funcionários',
+                        data: [0, 0, 0, 0, 0, 0],
+                        backgroundColor: '#0ea5e9',
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { labels: { color: '#f8fafc' } } },
+                    scales: {
+                        y: { ticks: { color: '#94a3b8', stepSize: 1 }, grid: { color: '#334155' } },
+                        x: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } }
+                    }
+                }
+            });
+        }
+
+        async function atualizarGraficoSetores() {
+            if(!graficoChart) return;
+            const snapshot = await db.collection('funcionarios').get();
+            let contagem = {
+                "Produção / Industrial": 0, "Engenharia e Desenvolvimento": 0,
+                "Qualidade": 0, "Estoque e Almoxarifado": 0,
+                "Logística e Transporte": 0, "Comercial / Atendimento / RH": 0
+            };
+            
+            snapshot.forEach(doc => {
+                let setor = doc.data().setor || "";
+                setor = setor.toLowerCase().trim();
+                
+                if(setor.includes("produção") || setor.includes("producao")) {
+                    contagem["Produção / Industrial"]++;
+                } else if(setor.includes("engenharia") || setor.includes("desenvolvimento")) {
+                    contagem["Engenharia e Desenvolvimento"]++;
+                } else if(setor.includes("qualidade")) {
+                    contagem["Qualidade"]++;
+                } else if(setor.includes("estoque") || setor.includes("almoxarifado")) {
+                    contagem["Estoque e Almoxarifado"]++;
+                } else if(setor.includes("logística") || setor.includes("logistica") || setor.includes("transporte")) {
+                    contagem["Logística e Transporte"]++;
+                } else if(setor.includes("comercial") || setor.includes("escritório") || setor.includes("escritorio") || setor.includes("rh")) {
+                    contagem["Comercial / Atendimento / RH"]++;
+                }
+            });
+            
+            graficoChart.data.datasets[0].data = [
+                contagem["Produção / Industrial"], contagem["Engenharia e Desenvolvimento"],
+                contagem["Qualidade"], contagem["Estoque e Almoxarifado"],
+                contagem["Logística e Transporte"], contagem["Comercial / Atendimento / RH"]
+            ];
+            graficoChart.update();
+        }
+
+    // Execuções Iniciais ao abrir a página
+    setTimeout(() => {
+        if(typeof carregarFuncionarios === "function") carregarFuncionarios();
+        if(typeof carregarDenuncias === "function") carregarDenuncias();
+    }, 500);
+    </script>
+</body>
+</html>
